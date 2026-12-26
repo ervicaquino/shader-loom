@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://shader-loom.erviclabs.com/sitemap.xml
