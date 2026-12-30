@@ -67,7 +67,7 @@ test.describe('ShaderLoom Studio E2E Verification', () => {
     await checkNoOverflow();
 
     // 4. WebGL2 live viewport, mode switching, pause/play, and presets
-    await expect(page.getByTestId('compiler-status')).toHaveText('GLSL 3.00 · LIVE');
+    await expect(page.getByTestId('compiler-status')).toHaveText('Ready');
     const canvas = page.getByTestId('webgl2-canvas');
     await expect(canvas).toBeVisible();
 
@@ -95,6 +95,7 @@ test.describe('ShaderLoom Studio E2E Verification', () => {
     // Cycle through curated presets + randomize seed
     const presetSelect = page.getByTestId('preset-select');
     for (const presetId of [
+      'iridescent-liquid-chrome',
       'bioluminescent-voronoi-reef',
       'retro-crt-plasma-synth',
       'procedural-marble-gold-vein',
@@ -102,7 +103,7 @@ test.describe('ShaderLoom Studio E2E Verification', () => {
     ]) {
       await presetSelect.selectOption(presetId);
       await expect(page.getByTestId('compiler-status')).toHaveText(
-        'GLSL 3.00 · LIVE'
+        'Ready'
       );
     }
 
@@ -110,6 +111,8 @@ test.describe('ShaderLoom Studio E2E Verification', () => {
     await checkNoOverflow();
 
     // 5. Add a node from palette, wire it via tap-connect, and test live GLSL diagnostics
+    const mobile = test.info().project.name === 'mobile';
+    if (mobile) await page.getByRole('button', { name: 'Nodes', exact: true }).click();
     await page.getByTestId('toggle-palette-btn').click();
     await expect(page.getByTestId('node-palette-shelf')).toBeVisible();
     await page.getByRole('button', { name: 'Math & Ops' }).click();
@@ -119,10 +122,18 @@ test.describe('ShaderLoom Studio E2E Verification', () => {
     await expect(customNode).toBeVisible();
 
     // Wire Custom GLSL Expr output -> Output node roughness input
-    await customNode.locator('[data-port-dir="output"][data-port-id="outVal"]').click({ force: true });
-    await page
-      .locator('[data-node-kind="output"] [data-port-dir="input"][data-port-id="roughness"]')
-      .click({ force: true });
+    if (mobile) {
+      const output = page.locator('details[data-node-kind="output"]');
+      await output.locator('summary').click();
+      const roughness = output.locator('select[data-port-id="roughness"]');
+      const source = await customNode.getAttribute('data-node-id');
+      await roughness.selectOption(JSON.stringify([source, 'outVal']));
+    } else {
+      await customNode.locator('[data-port-dir="output"][data-port-id="outVal"]').click({ force: true });
+      await page
+        .locator('[data-node-kind="output"] [data-port-dir="input"][data-port-id="roughness"]')
+        .click({ force: true });
+    }
 
     // Inject invalid GLSL syntax to confirm instant live diagnostics, then fix it
     const exprInput = customNode.locator('input.sl-code-input');
@@ -131,7 +142,7 @@ test.describe('ShaderLoom Studio E2E Verification', () => {
     await expect(page.getByTestId('compiler-status')).toHaveText('GLSL ERR');
 
     await exprInput.fill('sin(x * 3.14159) * 0.5 + 0.5');
-    await expect(page.getByTestId('compiler-status')).toHaveText('GLSL 3.00 · LIVE');
+    await expect(page.getByTestId('compiler-status')).toHaveText('Ready');
 
     // 6. Export modal (Standalone GLSL, Three.js ShaderMaterial, JSON Graph)
     await page.getByTestId('open-export-modal-btn').click();

@@ -161,23 +161,24 @@ export const ViewportPane = React.forwardRef<ViewportHandle, ViewportPaneProps>(
     return (
       <section className="sl-viewport-pane" aria-label="Live WebGL2 Shader Preview">
         <div className="sl-viewport-stage">
-          <canvas
-            ref={canvasRef}
-            className="sl-webgl-canvas"
-            data-testid="webgl2-canvas"
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            onWheel={handleWheel}
-          />
+          <div className="sl-subject">
+            <canvas
+              ref={canvasRef}
+              className="sl-webgl-canvas"
+              data-testid="webgl2-canvas"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onWheel={handleWheel}
+            />
 
-          {!webglSupported && (
-            <div className="sl-webgl-fallback">
-              WebGL2 is disabled or unavailable in this browser context.
-            </div>
-          )}
-
+            {!webglSupported && (
+              <div className="sl-webgl-fallback">
+                WebGL2 is disabled or unavailable in this browser context.
+              </div>
+            )}
+          </div>
           {/* Top Viewport Mode Switcher + Telemetry */}
           <div className="sl-viewport-hud-top">
             <div
@@ -191,6 +192,7 @@ export const ViewportPane = React.forwardRef<ViewportHandle, ViewportPaneProps>(
                   type="button"
                   data-testid={`mode-${opt.id}`}
                   className={`sl-mode-btn ${mode === opt.id ? 'is-active' : ''}`}
+                  aria-pressed={mode === opt.id}
                   onClick={() => onModeChange(opt.id)}
                 >
                   {opt.label}
@@ -230,8 +232,8 @@ export const ViewportPane = React.forwardRef<ViewportHandle, ViewportPaneProps>(
 
             <span className="sl-orbit-hint">
               {mode === '2d-quad'
-                ? '2D Full-Quad · Pointer drives Mouse node'
-                : '3D Lit Mesh · Drag to orbit · Scroll to zoom'}
+                ? 'Move pointer to drive Mouse'
+                : 'Drag to orbit · Scroll to zoom'}
             </span>
           </div>
         </div>
@@ -284,7 +286,7 @@ export const ViewportPane = React.forwardRef<ViewportHandle, ViewportPaneProps>(
               data-testid="copy-three-btn"
               onClick={onCopyThree}
             >
-              Three.js Material
+              Copy Three.js
             </button>
             <button
               type="button"
@@ -292,7 +294,7 @@ export const ViewportPane = React.forwardRef<ViewportHandle, ViewportPaneProps>(
               data-testid="export-png-btn"
               onClick={onExportPng}
             >
-              PNG Snapshot
+              Save PNG
             </button>
             <button
               type="button"

@@ -502,13 +502,13 @@ export class ShaderLoomRenderer {
     this.mode = mode;
     if (mode === '3d-plane') {
       this.pitch = 0.62;
-      this.distance = 2.65;
+      this.distance = 3.9;
     } else if (mode === '3d-torus') {
-      this.pitch = 0.42;
-      this.distance = 2.85;
+      this.pitch = 0.67;
+      this.distance = 4.15;
     } else if (mode === '3d-sphere') {
       this.pitch = 0.3;
-      this.distance = 2.8;
+      this.distance = 3.6;
     }
     this.renderFrame();
   }
@@ -642,7 +642,9 @@ export class ShaderLoomRenderer {
     const camZ = this.distance * Math.cos(this.pitch) * Math.cos(this.yaw);
     const eye: [number, number, number] = [camX, camY, camZ];
 
-    const proj = mat4Perspective((42 * Math.PI) / 180, aspect, 0.1, 25.0);
+    // Frame the mesh against the shorter side, including in tall preview panes.
+    const halfFov = Math.atan(Math.tan(21 * Math.PI / 180) / Math.min(1, aspect));
+    const proj = mat4Perspective(2 * halfFov, aspect, 0.1, 25.0);
     const view = mat4LookAt(eye, [0, 0, 0], [0, 1, 0]);
     const model = mat4RotateY(0);
     const mvp = mat4Multiply(proj, mat4Multiply(view, model));
