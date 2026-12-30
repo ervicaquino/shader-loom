@@ -37,8 +37,8 @@ interface PendingWire {
   cursorWorld: { x: number; y: number };
 }
 
-const NODE_WIDTH = 224;
-const HEADER_HEIGHT = 34;
+const NODE_WIDTH = 234;
+const HEADER_HEIGHT = 54;
 const PORT_ROW_HEIGHT = 26;
 const PORT_SECTION_PAD = 8;
 
@@ -89,6 +89,12 @@ function buildBezierPath(x1: number, y1: number, x2: number, y2: number): string
   return `M ${x1} ${y1} C ${x1 + curvature} ${y1}, ${x2 - curvature} ${y2}, ${x2} ${y2}`;
 }
 
+const compact = window.matchMedia('(max-width: 960px)');
+function subscribeLayout(notify: () => void) {
+  compact.addEventListener('change', notify);
+  return () => compact.removeEventListener('change', notify);
+}
+
 export const NodeCanvas: React.FC<NodeCanvasProps> = ({
   nodes,
   edges,
@@ -103,6 +109,11 @@ export const NodeCanvas: React.FC<NodeCanvasProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 24, y: 24 });
+
+  const mobile = React.useSyncExternalStore(
+    subscribeLayout,
+    () => compact.matches
+  );
   const [zoom, setZoom] = useState<number>(0.72);
   const [pendingWire, setPendingWire] = useState<PendingWire | null>(null);
   const [tapSource, setTapSource] = useState<{
@@ -152,32 +163,27 @@ export const NodeCanvas: React.FC<NodeCanvasProps> = ({
     const el = containerRef.current;
     if (!el || nodes.length === 0) return;
     const rect = el.getBoundingClientRect();
-    if (rect.width < 40 || rect.height < 40) return;
+    if (rect.width <= 40 || rect.height <= 88) return;
 
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const n of nodes) {
-      minX = Math.min(minX, n.position.x);
-      minY = Math.min(minY, n.position.y);
-      maxX = Math.max(maxX, n.position.x + NODE_WIDTH);
-      maxY = Math.max(maxY, n.position.y + 240);
-    }
-
-    const graphW = Math.max(320, maxX - minX + 80);
-    const graphH = Math.max(240, maxY - minY + 80);
-    const fitZ = Math.max(
-      0.34,
-      Math.min(1.05, Math.min(rect.width / graphW, rect.height / graphH))
+    const cards = Array.from(el.querySelectorAll<HTMLElement>('[data-node-card]'));
+    if (cards.length !== nodes.length) return;
+    const minX = Math.min(...nodes.map(n => n.position.x));
+    const minY = Math.min(...nodes.map(n => n.position.y));
+    const maxX = Math.max(...nodes.map(n => n.position.x + NODE_WIDTH));
+    // Compensate for the overview transform before measuring wrapped labels.
+    const widthFit = (rect.width - 40) / (maxX - minX);
+    el.style.setProperty('--node-type-size', `${Math.min(23, Math.max(18, 12.2 / widthFit))}px`);
+    const maxY = Math.max(...nodes.map((n, i) => n.position.y + cards[i].offsetHeight));
+    const toolbar = 56;
+    const fit = Math.min(
+      1,
+      widthFit,
+      (rect.height - toolbar - 32) / (maxY - minY)
     );
-
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    setZoom(Number(fitZ.toFixed(3)));
+    setZoom(fit);
     setPan({
-      x: Math.round(rect.width / 2 - cx * fitZ),
-      y: Math.round(rect.height / 2 - cy * fitZ),
+      x: (rect.width - (minX + maxX) * fit) / 2,
+      y: (rect.height + toolbar - (minY + maxY) * fit) / 2,
     });
   }, [nodes]);
 
@@ -186,14 +192,14 @@ export const NodeCanvas: React.FC<NodeCanvasProps> = ({
     () => nodes.map((n) => n.id).join('|'),
     [nodes]
   );
-  const prevSigRef = useRef<string>('');
-  useEffect(() => {
-    if (prevSigRef.current !== graphSignature) {
-      prevSigRef.current = graphSignature;
-      const timer = requestAnimationFrame(() => fitGraphToViewport());
-      return () => cancelAnimationFrame(timer);
-    }
-  }, [graphSignature, fitGraphToViewport]);
+  const fitRef = useRef(fitGraphToViewport);
+  fitRef.current = fitGraphToViewport;
+  React.useLayoutEffect(() => {
+    if (mobile || !containerRef.current) return;
+    const observer = new ResizeObserver(() => fitRef.current());
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
+  }, [graphSignature, mobile]);
 
   useEffect(() => {
     const handleWindowMove = (e: PointerEvent) => {
@@ -411,6 +417,71 @@ export const NodeCanvas: React.FC<NodeCanvasProps> = ({
     }
   };
 
+  const listRef = useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    if (mobile && selectedNodeId) {
+      const item = listRef.current?.querySelector('details[open]');
+      item?.scrollIntoView({ block: 'start' });
+    }
+  }, [mobile, selectedNodeId]);
+
+  if (mobile) {
+    const sources = nodes.flatMap((source, i) => {
+      const definition = NODE_DEFINITIONS[source.kind];
+      return definition.outputs.map(output => ({
+        nodeId: source.id,
+        id: JSON.stringify([source.id, output.id]),
+        label: `${i + 1}. ${definition.title} · ${output.label}`,
+      }));
+    });
+    return (
+      <div ref={listRef} className="sl-node-list" role="group" aria-label="Graph nodes" key={graphSignature}>
+        {nodes.map((node, index) => {
+          const def = NODE_DEFINITIONS[node.kind];
+          return (
+            <details
+              key={node.id}
+              data-node-kind={node.kind}
+              data-node-id={node.id}
+              open={selectedNodeId ? selectedNodeId === node.id : index === 0}
+              style={{ '--node-accent': CATEGORY_META[def.category].accent } as React.CSSProperties}>
+              <summary>{index + 1}. {def.title}</summary>
+              <div className="sl-node-params">
+                {def.inputs.map(port => {
+                  const edge = edges.find(e => e.toNodeId === node.id && e.toPortId === port.id);
+                  return (
+                    <label className="sl-param-row" key={port.id}>
+                      {port.label}
+                      <select data-port-id={port.id} aria-label={port.label}
+                        value={edge ? JSON.stringify([edge.fromNodeId, edge.fromPortId]) : ''}
+                        onChange={event => {
+                          if (!event.target.value) {
+                            if (edge) onDeleteEdge(edge.id);
+                            return;
+                          }
+                          const [source, output] = JSON.parse(event.target.value);
+                          onConnectPorts(source, output, node.id, port.id);
+                        }}>
+                        <option value="">Disconnected</option>
+                        {sources.filter(source => source.nodeId !== node.id).map(source => (
+                          <option key={source.id} value={source.id}>{source.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  );
+                })}
+                {def.params.map(ctrl => renderParamControl(node, ctrl))}
+                {!def.singleton && (
+                  <button className="sl-top-btn" onClick={() => onDeleteNode(node.id)}>Remove {def.title}</button>
+                )}
+              </div>
+            </details>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={containerRef}
@@ -574,12 +645,6 @@ export const NodeCanvas: React.FC<NodeCanvasProps> = ({
                   };
                 }}
               >
-                <span
-                  className="sl-node-tag"
-                  style={{ color: catMeta.accent }}
-                >
-                  {def.shortTag}
-                </span>
                 <span className="sl-node-title">{def.title}</span>
                 {!def.singleton && (
                   <button
@@ -613,12 +678,6 @@ export const NodeCanvas: React.FC<NodeCanvasProps> = ({
                       style={{ height: `${PORT_ROW_HEIGHT}px` }}
                     >
                       <span className="sl-port-label">{port.label}</span>
-                      <span
-                        className="sl-port-badge"
-                        style={{ color: meta.color, borderColor: `${meta.color}55` }}
-                      >
-                        {meta.badge}
-                      </span>
                       <button
                         type="button"
                         data-port-dir="output"
@@ -709,12 +768,6 @@ export const NodeCanvas: React.FC<NodeCanvasProps> = ({
                           }
                         }}
                       />
-                      <span
-                        className="sl-port-badge"
-                        style={{ color: meta.color, borderColor: `${meta.color}55` }}
-                      >
-                        {meta.badge}
-                      </span>
                       <span className="sl-port-label">{port.label}</span>
                     </div>
                   );

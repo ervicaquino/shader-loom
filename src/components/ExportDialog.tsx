@@ -8,6 +8,7 @@ interface ExportDialogProps {
   standaloneShader: string;
   threeJsSnippet: string;
   graphJson: string;
+  feedback: string | null;
   onImportJson: (rawJson: string) => { ok: boolean; error?: string };
   onCopyText: (label: string, text: string) => void;
   onDownloadJson: () => void;
@@ -19,6 +20,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
   standaloneShader,
   threeJsSnippet,
   graphJson,
+  feedback,
   onImportJson,
   onCopyText,
   onDownloadJson,
@@ -32,6 +34,8 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
 
   useEffect(() => {
     setJsonDraft(graphJson);
+    setImportError(null);
+    if (!open) setImportSuccess(null);
   }, [graphJson, open]);
 
   useEffect(() => {
@@ -133,10 +137,10 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
       <div className="sl-modal-header">
         <div>
           <h1 id="sl-export-dialog-title" className="sl-modal-title">
-            Live GLSL, Three.js &amp; Graph JSON
+            Export
           </h1>
           <p className="sl-modal-sub">
-            Zero-dependency WebGL2 GLSL ES 3.00 output &amp; portable ShaderLoom project state.
+            Copy shader code or save and load your graph.
           </p>
         </div>
         <form method="dialog">
@@ -155,29 +159,32 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
         <button
           type="button"
           role="tab"
+          aria-label="Standalone GLSL 3.00"
           aria-selected={activeTab === 'glsl'}
           className={`sl-tab-btn ${activeTab === 'glsl' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('glsl')}
         >
-          Standalone GLSL 3.00
+          GLSL
         </button>
         <button
           type="button"
           role="tab"
+          aria-label="Three.js ShaderMaterial"
           aria-selected={activeTab === 'three'}
           className={`sl-tab-btn ${activeTab === 'three' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('three')}
         >
-          Three.js ShaderMaterial
+          Three.js
         </button>
         <button
           type="button"
           role="tab"
+          aria-label="Save / Load JSON Graph"
           aria-selected={activeTab === 'json'}
           className={`sl-tab-btn ${activeTab === 'json' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('json')}
         >
-          Save / Load JSON Graph
+          Graph JSON
         </button>
       </div>
 
@@ -191,7 +198,12 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
             <textarea
               className="sl-json-textarea"
               value={jsonDraft}
-              onChange={(e) => setJsonDraft(e.target.value)}
+              onChange={(e) => {
+                setJsonDraft(e.target.value);
+                setImportError(null);
+                setImportSuccess(null);
+              }}
+              placeholder="Paste graph JSON here or load a file."
               spellCheck={false}
               aria-label="Shader graph JSON payload"
             />
@@ -210,6 +222,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
       </div>
 
       <div className="sl-modal-footer">
+        {feedback && <span className="sl-copied-toast" role="status">{feedback}</span>}
         {activeTab === 'json' ? (
           <>
             <input
@@ -224,14 +237,14 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({
               className="sl-btn"
               onClick={() => fileInputRef.current?.click()}
             >
-              Load .JSON File…
+              Load JSON file
             </button>
             <button
               type="button"
               className="sl-btn"
               onClick={onDownloadJson}
             >
-              Download .JSON
+              Download JSON
             </button>
             <button
               type="button"

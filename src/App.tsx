@@ -24,11 +24,23 @@ import {
 
 const PALETTE_CATEGORIES: NodeCategory[] = ['input', 'generator', 'math', 'color'];
 
+// Give stacked preset cards room for readable controls. Imported positions are user-owned.
+function layoutPreset(source: ShaderGraph) {
+  const graph = cloneGraph(source);
+  for (const node of graph.nodes) {
+    if (node.position.y >= 240) node.position.y += 160;
+  }
+  return graph;
+}
+
 export const App: React.FC = () => {
-  const initialPreset = SHADER_PRESETS[0];
+  const initialPreset = SHADER_PRESETS.find(
+    (preset) => preset.id === 'bioluminescent-voronoi-reef'
+  ) ?? SHADER_PRESETS[0];
+  const [editing, setEditing] = useState(false);
   const [activePresetId, setActivePresetId] = useState<string>(initialPreset.id);
   const [graph, setGraph] = useState<ShaderGraph>(() =>
-    cloneGraph(initialPreset.graph)
+    layoutPreset(initialPreset.graph)
   );
   const [previewMode, setPreviewMode] = useState<PreviewMode>(
     initialPreset.recommendedMode
@@ -77,7 +89,7 @@ export const App: React.FC = () => {
     const found = SHADER_PRESETS.find((p) => p.id === presetId);
     if (!found) return;
     setActivePresetId(found.id);
-    setGraph(cloneGraph(found.graph));
+    setGraph(layoutPreset(found.graph));
     setPreviewMode(found.recommendedMode);
     setSelectedNodeId(null);
     setTransientNotice(null);
@@ -274,6 +286,7 @@ export const App: React.FC = () => {
       return { ok: false, error: check.error ?? 'Imported graph contains a cycle.' };
     }
     setGraph(parsed.graph);
+    setActivePresetId('');
     setSelectedNodeId(null);
     return { ok: true };
   }, []);
@@ -286,7 +299,7 @@ export const App: React.FC = () => {
   );
 
   return (
-    <div className="sl-app">
+    <div className={editing ? 'sl-app is-editing' : 'sl-app'}>
       {/* Studio Top Bar */}
       <header className="sl-topbar">
         <div className="sl-brand-cluster">
@@ -305,9 +318,10 @@ export const App: React.FC = () => {
               className={`sl-status-pill ${
                 hasCompilerProblem ? 'is-err' : 'is-ok'
               }`}
+              role="status"
               data-testid="compiler-status"
             >
-              {hasCompilerProblem ? 'GLSL ERR' : 'GLSL 3.00 · LIVE'}
+              {hasCompilerProblem ? 'GLSL ERR' : 'Ready'}
             </span>
           </div>
         </div>
@@ -321,9 +335,10 @@ export const App: React.FC = () => {
               aria-label="Curated Shader Preset"
               onChange={(e) => handleSelectPreset(e.target.value)}
             >
+              {!activePresetId && <option value="" disabled>Imported graph</option>}
               {SHADER_PRESETS.map((preset) => (
                 <option key={preset.id} value={preset.id}>
-                  Preset · {preset.name}
+                  {preset.name}
                 </option>
               ))}
             </select>
@@ -331,7 +346,7 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            className="sl-top-btn"
+            className="sl-top-btn sl-seed"
             data-testid="randomize-seed-btn"
             onClick={handleRandomizeSeed}
             title="Randomize procedural noise & hash seed"
@@ -341,23 +356,34 @@ export const App: React.FC = () => {
 
           <button
             type="button"
-            className={`sl-top-btn ${paletteOpen ? 'is-active' : ''}`}
+            className={`sl-top-btn sl-add ${paletteOpen ? 'is-active' : ''}`}
             data-testid="toggle-palette-btn"
             aria-expanded={paletteOpen}
             onClick={() => setPaletteOpen((v) => !v)}
           >
             + Add Node
           </button>
-
-          <button
-            type="button"
-            className="sl-top-btn is-accent"
-            data-testid="open-export-modal-btn"
-            onClick={() => setExportModalOpen(true)}
-          >
-            Export / JSON
-          </button>
         </div>
+        <button
+          type="button"
+          className="sl-top-btn is-accent"
+          data-testid="open-export-modal-btn"
+          onClick={() => setExportModalOpen(true)}
+        >
+          Export
+        </button>
+        <nav aria-label="Studio views">
+          <button
+            aria-pressed={!editing}
+            onClick={() => {
+              setEditing(false);
+              setPaletteOpen(false);
+            }}
+          >
+            Preview
+          </button>
+          <button aria-pressed={editing} onClick={() => setEditing(true)}>Nodes</button>
+        </nav>
       </header>
 
       {/* Main Split-Pane Studio Workspace */}
@@ -403,12 +429,6 @@ export const App: React.FC = () => {
                     data-testid={`add-node-${def.kind}`}
                     onClick={() => handleAddNode(def.kind)}
                   >
-                    <span
-                      className="sl-shelf-tag"
-                      style={{ color: CATEGORY_META[def.category].accent }}
-                    >
-                      {def.shortTag}
-                    </span>
                     <span className="sl-shelf-title">{def.title}</span>
                     <span className="sl-shelf-desc">{def.description}</span>
                   </button>
@@ -481,6 +501,7 @@ export const App: React.FC = () => {
 
       <ExportDialog
         open={exportModalOpen}
+        feedback={copiedBadge}
         onClose={() => setExportModalOpen(false)}
         standaloneShader={compiled.standaloneShader}
         threeJsSnippet={compiled.threeJsSnippet}
